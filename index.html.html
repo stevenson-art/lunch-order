@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>午餐加主菜排序表</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;background:#f4f6fb;color:#222}
+header{background:linear-gradient(90deg,#4a6cf7,#7b5cf7);color:#fff;padding:16px 24px}
+header h1{margin:0;font-size:1.5rem}
+header p{margin:4px 0 0;opacity:.9;font-size:.9rem}
+nav{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.06);position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px}
+nav button{background:#e8ecf8;color:#334;border-radius:999px;padding:8px 16px}
+nav button.active{background:#4a6cf7;color:#fff}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1200px;margin:0 auto}
+main.big{max-width:1400px}
+.page[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:1fr}.full{grid-column:auto!important}}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.card h2{margin:0 0 12px;font-size:1.1rem}
+.full{grid-column:1/-1}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.seat{border:2px solid #dde3f0;border-radius:8px;padding:6px 8px;background:#fafbff}
+.seat.on{border-color:#4a6cf7;background:#eef2ff}
+.seat-top{display:flex;align-items:center;gap:6px}
+.seat .no{font-weight:bold;color:#4a6cf7;min-width:40px}
+.seat input[type=checkbox]{transform:scale(1.3);margin:0 4px 0 0}
+.seat input[type=text]{border:none;background:transparent;width:100%;font-size:1rem;outline:none;padding:4px 0;border-bottom:1px dashed #ccd}
+.seat .cnt{font-size:.8rem;color:#777;margin-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+button,.btn{background:#4a6cf7;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:.95rem;cursor:pointer;display:inline-block}
+button:hover,.btn:hover{filter:brightness(1.08)}
+button:disabled{background:#b8c0d6;cursor:not-allowed}
+button.small{padding:4px 9px;font-size:.85rem}
+.gray{background:#6b7280}
+.red{background:#e5484d}
+.green{background:#16a34a}
+.hint{font-size:.85rem;color:#666;margin:0 0 10px}
+.queue .row{display:flex;align-items:center;gap:8px;padding:10px;border:2px solid #e5e7eb;border-radius:10px;margin-bottom:8px;background:#fff;flex-wrap:wrap}
+.queue .row.next{border-color:#f59e0b;background:#fff7e6}
+.rank{width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0}
+.row.next .rank{background:#f59e0b;color:#fff}
+.who{flex:1;font-size:1.02rem;min-width:120px}
+.badge{font-size:.75rem;background:#f59e0b;color:#fff;border-radius:6px;padding:2px 6px;margin-left:6px}
+/* 大字版（第一頁、第三頁）：排序卡片約為原來的 3 倍 */
+.big .card h2{font-size:1.8rem}
+.big .hint{font-size:1.1rem}
+.big .row{gap:14px;padding:16px;margin-bottom:14px;border-width:3px;border-radius:16px}
+.big .rank{width:90px;height:90px;font-size:3rem;border-radius:50%}
+.big .who{font-size:3rem;line-height:1.3;font-weight:bold;min-width:260px}
+.big .badge{font-size:1.2rem;padding:4px 12px;border-radius:10px;margin-left:12px;vertical-align:middle}
+.big button{font-size:1.6rem;padding:14px 22px;border-radius:14px}
+.big button.small{font-size:2rem;padding:10px 20px;border-radius:12px}
+.big table{font-size:1.5rem}
+.big th,.big td{padding:14px 10px}
+.big .msg{font-size:1.3rem}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{border-bottom:1px solid #eee;padding:8px;text-align:left}
+th{background:#f7f8fc}
+.empty{color:#999;text-align:center;padding:20px}
+.msg{font-size:.9rem;color:#16a34a;min-height:1.2em;margin-top:10px}
+.tip{font-size:.85rem;color:#555;line-height:1.7;margin-top:8px}
+.url{width:100%;padding:9px;border:1px solid #ccd;border-radius:8px;font-size:.9rem;margin:6px 0 10px}
+.status{font-size:.9rem;color:#333;line-height:1.9;background:#f7f8fc;border-radius:8px;padding:10px}
+.snap{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:8px 0;gap:8px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120%);background:#222;color:#fff;padding:10px 18px;border-radius:8px;transition:.3s;opacity:0;z-index:99}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍱 午餐加主菜排序表</h1>
+  <p>第一頁：排序與點到 ／ 第二頁：勾選座號 ／ 第三頁：老師調整排序（與第一頁同步）／ 第四頁：備份與還原。資料自動存在此瀏覽器中。</p>
+</header>
+
+<nav>
+  <button id="tab1" class="active" onclick="showPage(1)">📋 第一頁：排序與點到</button>
+  <button id="tab2" onclick="showPage(2)">☑️ 第二頁：座號勾選</button>
+  <button id="tab3" onclick="showPage(3)">✍️ 第三頁：老師決定排序</button>
+  <button id="tab4" onclick="showPage(4)">💾 第四頁：備份與還原</button>
+</nav>
+
+<!-- ============ 第一頁：排序與點到（大字版） ============ -->
+<div class="page" id="page1">
+<main class="big">
+  <section class="card full">
+    <h2>① 排序名單</h2>
+    <div class="btns">
+      <button id="btnShuffle" onclick="shuffleQueue()">🔀 隨機排列</button>
+      <button id="btnUndo" class="gray" onclick="undo()">↩️ 上一步</button>
+      <button class="gray" onclick="showPage(2)">☑️ 去勾選座號</button>
+      <button class="gray" onclick="showPage(3)">✍️ 去調整順序</button>
+    </div>
+    <p class="hint">最上面的是「下一位」。按「今天點到」後，該同學會移到名單最後一位。第三頁的順序與這裡相同。</p>
+    <div class="queue" id="queue"></div>
+  </section>
+
+  <section class="card full">
+    <h2>② 加餐紀錄</h2>
+    <div class="btns">
+      <button class="red" onclick="clearLog()">🗑️ 清除紀錄</button>
+    </div>
+    <table>
+      <thead><tr><th>次序</th><th>時間</th><th>座號／姓名</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </section>
+  <div class="msg full" id="msg" style="grid-column:1/-1"></div>
+</main>
+</div>
+
+<!-- ============ 第二頁：座號勾選 ============ -->
+<div class="page" id="page2" hidden>
+<main>
+  <section class="card full">
+    <h2>座號勾選（想多吃主菜的同學）</h2>
+    <div class="btns">
+      <button class="gray" onclick="clearSelect()">🧹 清空勾選</button>
+      <button onclick="showPage(1)">📋 回第一頁排序</button>
+      <button onclick="showPage(3)">✍️ 去老師決定排序</button>
+    </div>
+    <p class="hint">勾選後會加入排序名單（第一頁與第三頁同步）；可直接在姓名欄輸入名字（離開輸入框即自動儲存）。</p>
+    <div class="seats" id="seats"></div>
+  </section>
+</main>
+</div>
+
+<!-- ============ 第三頁：老師決定排序（大字版） ============ -->
+<div class="page" id="page3" hidden>
+<main class="big">
+  <section class="card full">
+    <h2 style="font-size:1.8rem">老師決定排序</h2>
+    <p class="hint" style="font-size:1.1rem">用 ▲ ▼ 移動順序，最上面是「下一位」。這裡的順序與第一頁完全同步；按「今天點到」後，該同學會移到最後一位。</p>
+    <div class="btns">
+      <button onclick="shuffleQueue()" style="font-size:1.3rem;padding:12px 20px">🔀 隨機排列</button>
+      <button id="btnUndo3" class="gray" onclick="undo()" style="font-size:1.3rem;padding:12px 20px">↩️ 上一步</button>
+    </div>
+    <div class="queue" id="manualQueue"></div>
+  </section>
+</main>
+</div>
+
+<!-- ============ 第四頁：備份與還原 ============ -->
+<div class="page" id="page4" hidden>
+<main>
+  <section class="card full">
+    <h2>💾 手動備份與還原</h2>
+    <div class="btns">
+      <button class="green" onclick="backup()">💾 下載備份檔 (JSON)</button>
+      <label class="btn green">📂 還原備份檔
+        <input type="file" accept=".json,application/json" style="display:none" onchange="restore(this)">
+      </label>
+    </div>
+    <div class="tip">
+      ・備份檔包含：座號姓名、排序名單、加餐紀錄。換電腦或網址前請先下載備份檔。<br>
+      ・還原會覆蓋目前資料，但仍可按「上一步」復原（重新整理頁面後上一步紀錄會清空）。
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>☁️ 雲端自動備份（每天下午 2 點）</h2>
+    <div class="tip">
+      ・每天下午 2:00（台北時間）自動上傳一次備份到 Google 雲端硬碟，同一天只備份一次。<br>
+      ・若 2 點時網頁沒有開啟，之後第一次開啟網頁時會補做當天備份。<br>
+      ・需先依說明部署一次 Google Apps Script，取得網址貼到下方。
+    </div>
+    <label><b>雲端備份網址（Google Apps Script 網頁應用程式網址）</b></label>
+    <input id="cloudUrl" class="url" placeholder="https://script.google.com/macros/s/xxxx/exec">
+    <div class="btns">
+      <button onclick="saveCloudUrl()">💾 儲存網址</button>
+      <button class="green" onclick="cloudBackup(false)">☁️ 立即雲端備份</button>
+      <button class="gray" onclick="cloudRestore()">📥 從雲端還原最新備份</button>
+    </div>
+    <div class="status" id="cloudStatus"></div>
+  </section>
+
+  <section class="card full">
+    <h2>📦 每日本機快照（最近 14 天）</h2>
+    <p class="hint">每天資料變動時會自動存進此瀏覽器，可隨時還原到某一天的狀態。</p>
+    <div id="snapList"></div>
+  </section>
+</main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY = 'lunchExtraMainDish_v1';
+const PAGE_KEY = 'lunchExtraMainDish_page';
+const SNAP_KEY = 'lunchExtraMainDish_snapshots';
+const CLOUD_KEY = 'lunchExtraMainDish_cloud';
+const TOTAL = 28;
+const TZ = 'Asia/Taipei';
+const KEEP_SNAP = 14;
+const BACKUP_HOUR = 14;          // 每日雲端備份時間（台北時間 14:00）
+let undoStack = [];
+let state = loadState();
+let cloud = loadCloud();
+let cloudMsg = '';
+
+/* ---------- 頁面切換 ---------- */
+function showPage(n) {
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById('page' + i).hidden = i !== n;
+    document.getElementById('tab' + i).classList.toggle('active', i === n);
+  }
+  try { localStorage.setItem(PAGE_KEY, String(n)); } catch (e) {}
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 台北時間 ---------- */
+function tpParts() {
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date()).forEach(x => p[x.type] = x.value);
+  return {
+    date: `${p.year}-${p.month}-${p.day}`,
+    hour: Number(p.hour),
+    text: `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
+  };
+}
+function today() { return tpParts().date; }
+function now() { return new Date().toLocaleString('zh-TW', {timeZone: TZ, hour12: false}); }
+
+/* ---------- 資料 ---------- */
+function emptyState() {
+  return {
+    students: Array.from({length: TOTAL}, (_, i) => ({no: i + 1, name: ''})),
+    queue: [],   // 唯一的排序名單：第一頁、第三頁共用
+    log: []
+  };
+}
+function normalize(s) {
+  if (s) {
+    delete s.manualQueue;            // 舊版欄位移除，統一使用 queue
+    if (!Array.isArray(s.queue)) s.queue = [];
+  }
+  return s;
+}
+function isValid(s) {
+  if (!s || !Array.isArray(s.students) || s.students.length !== TOTAL) return false;
+  if (!Array.isArray(s.queue) || !Array.isArray(s.log)) return false;
+  const ok = n => Number.isInteger(n) && n >= 1 && n <= TOTAL;
+  return s.queue.every(ok) && new Set(s.queue).size === s.queue.length;
+}
+function loadState() {
+  try {
+    const s = normalize(JSON.parse(localStorage.getItem(KEY)));
+    if (isValid(s)) return s;
+  } catch (e) {}
+  return emptyState();
+}
+function loadCloud() {
+  const def = {url: '', lastDate: '', lastSavedAt: '', lastAttempt: 0};
+  try { return Object.assign(def, JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}); }
+  catch (e) { return def; }
+}
+function persistCloud() {
+  localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
+}
+
+/* ---------- 每日本機快照 ---------- */
+function getSnaps() {
+  try { return JSON.parse(localStorage.getItem(SNAP_KEY)) || {}; } catch (e) { return {}; }
+}
+function snapshotToday() {
+  const snaps = getSnaps();
+  snaps[today()] = {savedAt: now(), state: state};
+  const keys = Object.keys(snaps).sort();
+  while (keys.length > KEEP_SNAP) delete snaps[keys.shift()];
+  localStorage.setItem(SNAP_KEY, JSON.stringify(snaps));
+}
+
+/* ---------- 儲存與復原 ---------- */
+function persist() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+  snapshotToday();
+}
+function save() {
+  persist();
+  render();
+}
+function pushUndo() {
+  undoStack.push(JSON.stringify({queue: state.queue, log: state.log}));
+  if (undoStack.length > 50) undoStack.shift();
+}
+function undo() {
+  if (!undoStack.length) return;
+  const snap = JSON.parse(undoStack.pop());
+  state.queue = snap.queue;
+  state.log = snap.log;
+  save();
+}
+
+/* ---------- 工具 ---------- */
+function esc(t) {
+  return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function nameOf(no) {
+  const s = state.students[no - 1];
+  return s && s.name ? `${no}號 ${s.name}` : `${no}號`;
+}
+function countOf(no) {
+  return state.log.filter(l => l.no === no).length;
+}
+function flash(text) {
+  const m = document.getElementById('msg');
+  const t = document.getElementById('toast');
+  m.textContent = text;
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(flash.t);
+  flash.t = setTimeout(() => {
+    m.textContent = '';
+    t.classList.remove('show');
+  }, 3000);
+}
+
+/* ---------- 畫面 ---------- */
+function queueRows() {
+  const q = state.queue;
+  if (!q.length) {
+    return '<div class="empty">尚未勾選任何同學，請到「第二頁：座號勾選」勾選</div>';
+  }
+  return q.map((no, i) => `
+    <div class="row ${i === 0 ? 'next' : ''}">
+      <span class="rank">${i + 1}</span>
+      <span class="who">${esc(nameOf(no))}${i === 0 ? '<span class="badge">下一位</span>' : ''}</span>
+      <button class="small gray" onclick="moveQ(${i}, -1)" ${i === 0 ? 'disabled' : ''}>▲</button>
+      <button class="small gray" onclick="moveQ(${i}, 1)" ${i === q.length - 1 ? 'disabled' : ''}>▼</button>
+      <button class="green" onclick="pick(${no})">✅ 今天點到</button>
+    </div>`).join('');
+}
+
+function render() {
+  // 第二頁：座號勾選
+  document.getElementById('seats').innerHTML = state.students.map(s => {
+    const on = state.queue.includes(s.no);
+    return `<div class="seat ${on ? 'on' : ''}">
+      <div class="seat-top">
+        <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleSelect(${s.no}, this.checked)">
+        <span class="no">${s.no}號</span>
+        <input type="text" value="${esc(s.name)}" placeholder="姓名" onchange="rename(${s.no}, this.value)">
+      </div>
+      <div class="cnt">累計加餐：${countOf(s.no)} 次</div>
+    </div>`;
+  }).join('');
+
+  // 第一頁、第三頁：同一份排序名單（大字版）
+  const rows = queueRows();
+  document.getElementById('queue').innerHTML = rows;
+  document.getElementById('manualQueue').innerHTML = rows;
+  document.getElementById('btnShuffle').disabled = state.queue.length < 2;
+  document.getElementById('btnUndo').disabled = !undoStack.length;
+  document.getElementById('btnUndo3').disabled = !undoStack.length;
+
+  // 加餐紀錄
+  const body = document.getElementById('logBody');
+  if (!state.log.length) {
+    body.innerHTML = '<tr><td colspan="3" class="empty">尚無加餐紀錄</td></tr>';
+  } else {
+    body.innerHTML = state.log.map((l, i) => ({...l, i})).reverse().map(l =>
+      `<tr><td>${l.i + 1}</td><td>${esc(l.time)}</td><td>${esc(nameOf(l.no))}</td></tr>`
+    ).join('');
+  }
+
+  renderSnaps();
+  renderCloud();
+}
+
+function renderSnaps() {
+  const snaps = getSnaps();
+  const keys = Object.keys(snaps).sort().reverse();
+  document.getElementById('snapList').innerHTML = keys.length
+    ? keys.map(k => `<div class="snap">
+        <span>📅 ${k}（最後更新：${esc(snaps[k].savedAt)}）</span>
+        <button class="small gray" onclick="restoreSnap('${k}')">還原此日</button>
+      </div>`).join('')
+    : '<div class="empty">尚無快照</div>';
+}
+
+function renderCloud() {
+  const input = document.getElementById('cloudUrl');
+  if (document.activeElement !== input) input.value = cloud.url;
+  document.getElementById('cloudStatus').innerHTML =
+    `網址狀態：${cloud.url ? '已設定' : '未設定'}<br>` +
+    `上次雲端備份：${esc(cloud.lastSavedAt || '尚未備份')}<br>` +
+    `自動備份：${cloud.url ? '每天下午 2:00 自動備份一次（同一天不重複）' : '請先設定網址'}<br>` +
+    (cloudMsg ? esc(cloudMsg) : '');
+}
+
+/* ---------- 第一、二、三頁操作（共用同一份排序） ---------- */
+function toggleSelect(no, on) {
+  pushUndo();
+  if (on) {
+    if (!state.queue.includes(no)) state.queue.push(no);
+  } else {
+    state.queue = state.queue.filter(x => x !== no);
+  }
+  save();
+}
+function clearSelect() {
+  if (!state.queue.length) return;
+  if (!confirm('確定清空所有勾選的同學？（加餐紀錄不會刪除）')) return;
+  pushUndo();
+  state.queue = [];
+  save();
+}
+function shuffleQueue() {
+  if (state.queue.length < 2) return;
+  pushUndo();
+  const a = state.queue;
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  save();
+}
+function moveQ(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= state.queue.length) return;
+  pushUndo();
+  const a = state.queue;
+  [a[i], a[j]] = [a[j], a[i]];
+  save();
+}
+function pick(no) {
+  pushUndo();
+  state.queue = state.queue.filter(x => x !== no);
+  state.queue.push(no);                    // 移到名單最後一位
+  state.log.push({no: no, time: now()});   // 記錄加餐
+  save();
+}
+function rename(no, value) {
+  state.students[no - 1].name = value.trim();
+  save();
+}
+function clearLog() {
+  if (!state.log.length) return;
+  if (!confirm('確定清除所有加餐紀錄？')) return;
+  pushUndo();
+  state.log = [];
+  save();
+}
+
+/* ---------- 第四頁：本機快照還原 ---------- */
+function restoreSnap(k) {
+  const snap = getSnaps()[k];
+  if (!snap) return;
+  if (!confirm(`確定還原 ${k} 的快照？目前資料會被覆蓋（可用「上一步」復原）。`)) return;
+  const s = normalize(JSON.parse(JSON.stringify(snap.state)));
+  if (!isValid(s)) { alert('此快照格式不正確'); return; }
+  pushUndo();
+  state = s;
+  save();
+  flash(`✅ 已還原 ${k} 的快照`);
+}
+
+/* ---------- 手動備份與還原（檔案） ---------- */
+function backup() {
+  const data = {app: 'lunch-extra-main-dish', version: 3, exportedAt: new Date().toISOString(), state: state};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `午餐主菜排序備份_${today()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  flash('✅ 已下載備份檔');
+}
+function restore(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const s = normalize(data.state || data);
+      if (!isValid(s)) throw new Error('檔案格式不正確，請確認是本系統產生的備份檔');
+      if (!confirm('還原會覆蓋目前的名單與紀錄，確定要還原嗎？')) return;
+      pushUndo();
+      state = s;
+      save();
+      flash('✅ 還原完成！');
+    } catch (e) {
+      alert('還原失敗：' + e.message);
+    }
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+/* ---------- 雲端備份（每天 14:00） ---------- */
+function saveCloudUrl() {
+  cloud.url = document.getElementById('cloudUrl').value.trim();
+  persistCloud();
+  renderCloud();
+  flash('✅ 網址已儲存');
+  checkDailyBackup();
+}
+// 每分鐘檢查一次：台北時間 14:00 之後、且今天尚未備份，就上傳
+function checkDailyBackup() {
+  if (!cloud.url) return;
+  const t = tpParts();
+  if (t.hour >= BACKUP_HOUR && cloud.lastDate !== t.date) {
+    // 失敗後 10 分鐘內不重複嘗試，避免狂發請求
+    if (!cloud.lastAttempt || Date.now() - cloud.lastAttempt > 10 * 60 * 1000) {
+      cloudBackup(true);
+    }
+  }
+}
+async function cloudBackup(auto) {
+  if (!cloud.url) {
+    if (!auto) alert('請先填入雲端備份網址並按「儲存網址」');
+    return;
+  }
+  cloud.lastAttempt = Date.now();
+  persistCloud();
+  cloudMsg = '☁️ 雲端備份中…';
+  renderCloud();
+  try {
+    const res = await fetch(cloud.url, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({app: 'lunch-extra-main-dish', date: today(), savedAt: now(), state: state})
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '伺服器回應失敗');
+    cloud.lastDate = today();
+    cloud.lastSavedAt = now();
+    persistCloud();
+    cloudMsg = '✅ 雲端備份成功（' + cloud.lastSavedAt + '）';
+    if (!auto) flash('✅ 雲端備份成功');
+  } catch (err) {
+    cloudMsg = '⚠️ 雲端備份失敗：' + err.message;
+    if (!auto) alert(cloudMsg + '\n請確認網址與 Apps Script 部署設定（存取權限需為「所有人」）。');
+  }
+  renderCloud();
+}
+async function cloudRestore() {
+  if (!cloud.url) { alert('請先填入雲端備份網址'); return; }
+  try {
+    const sep = cloud.url.includes('?') ? '&' : '?';
+    const res = await fetch(cloud.url + sep + 'action=latest');
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '找不到雲端備份');
+    const payload = data.data;
+    const s = normalize(payload.state || payload);
+    if (!isValid(s)) throw new Error('雲端備份格式不正確');
+    if (!confirm(`確定從雲端還原最新備份（${payload.date || '未知日期'}）？目前資料會被覆蓋。`)) return;
+    pushUndo();
+    state = s;
+    save();
+    flash('✅ 已從雲端還原');
+  } catch (err) {
+    alert('雲端還原失敗：' + err.message);
+  }
+}
+
+/* ---------- 初始化 ---------- */
+let savedPage = 1;
+try {
+  savedPage = Number(localStorage.getItem(PAGE_KEY));
+  if (![1, 2, 3, 4].includes(savedPage)) savedPage = 1;
+} catch (e) {}
+snapshotToday();
+showPage(savedPage);
+render();
+checkDailyBackup();
+setInterval(checkDailyBackup, 60 * 1000);
+</script>
+</body>
+</html>
